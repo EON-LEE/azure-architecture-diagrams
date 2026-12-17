@@ -1,6 +1,8 @@
 """draw.io writer: one <diagram> per page. Logical node and group ids double as cell ids, so
-containers keep their children and edges stay attached when the diagram is edited."""
+containers keep their children and edges stay attached when the diagram is edited. Edge labels and the
+flow badges placed beside an edge are children of that edge, so they move with it."""
 import base64
+import math
 from html import escape
 from xml.etree import ElementTree as ET
 
@@ -25,6 +27,22 @@ def _geom(cell, **kw):
     return g
 
 
+def _along(points, x, y):
+    """Nearest point on the polyline to (x, y) and its position along the line as draw.io counts it:
+    -1 at the first point, 1 at the last."""
+    total, run, best = sum(math.dist(a, b) for a, b in zip(points, points[1:])), 0.0, None
+    for a, b in zip(points, points[1:]):
+        seg = math.dist(a, b)
+        t = 0.0 if seg == 0 else max(0.0, min(1.0, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1]))
+                                                / seg ** 2))
+        q = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+        d = math.dist((x, y), q)
+        if best is None or d < best[0] - 1e-9:
+            best = (d, run + t * seg, q)
+        run += seg
+    return (2 * best[1] / total - 1 if total else 0.0), best[2]
+
+
 def _page(mx, sc, lib):
     th, font = sc.theme, sc.theme["drawio_font"]
     d = ET.SubElement(mx, "diagram", id=sc.page_id, name=sc.name)
@@ -35,11 +53,16 @@ def _page(mx, sc, lib):
     root = ET.SubElement(model, "root")
     ET.SubElement(root, "mxCell", id="0")
     ET.SubElement(root, "mxCell", id="1", parent="0")
-    origin, size = {"1": (0.0, 0.0)}, {}
+    origin, size, paths = {"1": (0.0, 0.0)}, {}, {}
 
     def vertex(cid, x, y, w, h, style, value="", parent="1"):
-        px, py = origin[parent]
         c = ET.SubElement(root, "mxCell", id=cid, value=value, style=style, vertex="1", parent=parent)
+        if parent in paths:  # on an edge: anchor to the nearest point of the line, keep the exact offset
+            rel, (qx, qy) = _along(paths[parent], x + w / 2, y + h / 2)
+            g = _geom(c, x=f"{rel:.5f}".rstrip("0").rstrip("."), width=num(w), height=num(h), relative="1")
+            ET.SubElement(g, "mxPoint", x=num(x - qx), y=num(y - qy)).set("as", "offset")
+            return
+        px, py = origin[parent]
         _geom(c, x=num(x - px), y=num(y - py), width=num(w), height=num(h))
         origin[cid], size[cid] = (x, y), (w, h)
 
@@ -66,7 +89,8 @@ def _page(mx, sc, lib):
                  f"fontColor={it.color};fontStyle={1 if it.bold else 0};connectable=0;")
             if it.halo:
                 s += f"labelBackgroundColor={it.halo if isinstance(it.halo, str) else '#FFFFFF'};"
-            vertex(it.id, x, it.y - it.size, w, it.size * 1.35, s, value, it.parent)
+            on_edge = it.role == "label" and it.owner in paths
+            vertex(it.id, x, it.y - it.size, w, it.size * 1.35, s, value, it.owner if on_edge else it.parent)
         elif isinstance(it, Image):
             data = base64.b64encode(lib.get(it.key)).decode("ascii")
             vertex(it.id, it.x, it.y, it.size, it.size,
@@ -91,11 +115,13 @@ def _page(mx, sc, lib):
                 arr.set("as", "points")
                 for x, y in it.points[1:-1]:
                     ET.SubElement(arr, "mxPoint", x=num(x), y=num(y))
+            paths[it.id] = it.points
         elif isinstance(it, Badge):
             s = (f"ellipse;html=1;fillColor={it.color};strokeColor={it.ring};strokeWidth=2;fontColor=#FFFFFF;"
                  f"fontStyle=1;fontSize={num(it.size)};fontFamily=Segoe UI;align=center;"
                  "verticalAlign=middle;connectable=0;")
-            vertex(it.id, it.cx - it.r, it.cy - it.r, it.r * 2, it.r * 2, s, it.n, it.parent)
+            vertex(it.id, it.cx - it.r, it.cy - it.r, it.r * 2, it.r * 2, s, it.n,
+                   it.edge if it.edge in paths else it.parent)
         elif isinstance(it, Swatch):
             px, py = origin[it.parent]
             s = (f"endArrow=none;html=1;strokeColor={it.color};strokeWidth={num(it.width)};"

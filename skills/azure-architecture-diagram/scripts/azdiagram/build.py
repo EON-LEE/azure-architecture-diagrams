@@ -8,8 +8,9 @@ from . import components as C
 from . import panel as P
 from . import refstyle as R
 from .expr import ExprError, evaluate
+from .gridlayout import resolve as resolve_layout
 from .route import route
-from .scene import Scene
+from .scene import Edge, Scene
 from .style import make_theme, merge
 
 NODE_TYPES = ("icon", "card", "glyph", "tile")
@@ -21,6 +22,7 @@ GROUP_KEYS = {"id", "label", "sublabel", "icon", "kind", "parent", "box", "fit",
 EDGE_KEYS = {"id", "from", "to", "kind", "label", "label_at", "label_anchor", "bridge", "arrow", "y", "x",
              "via", "points", "color", "dash"}
 BADGE_KEYS = {"n", "at", "edge", "pos", "side", "offset", "kind"}
+STEP_KEYS = {"n", "title", "text", "kind", "edges"}
 
 
 def load(path):
@@ -194,6 +196,7 @@ class Geometry:
 
 def build_page(page, lib):
     th = make_theme(page.get("theme"), page.get("style"))
+    page = resolve_layout(page, th)
     ref = th["style"] == "reference"
     geo = Geometry(page, th)
     sc = Scene(page["id"], page.get("page_name") or page.get("title") or page["id"], geo.W, geo.H, th,
@@ -238,6 +241,32 @@ def build_page(page, lib):
         route(sc, th, e, geo.ev)
         if e.get("kind", "request") not in used:
             used.append(e.get("kind", "request"))
+    if page.get("panel"):
+        edge_ids = {e.id for e in sc.of(Edge)}
+        panel_id = page["panel"].get("id", "panel")
+        for i, step in enumerate(page["panel"].get("steps") or [], 1):
+            if not isinstance(step, dict):
+                raise ValueError(f"panel step {i}: expected a mapping")
+            extra = set(step) - STEP_KEYS
+            if extra:
+                raise ValueError(f"panel step {i}: unknown keys {sorted(extra)} (allowed: {sorted(STEP_KEYS)})")
+            n = str(step.get("n", i))
+            refs = step.get("edges")
+            if refs is None:
+                sc.findings.append({
+                    "level": "warning", "code": "step-flow-unmapped", "ids": [panel_id],
+                    "message": f"workflow step {n} has no 'edges' mapping; its prose cannot be checked "
+                               "against diagram flows",
+                })
+                continue
+            if not isinstance(refs, list) or not refs or any(not isinstance(ref, str) or not ref for ref in refs):
+                raise ValueError(f"panel step {n}: 'edges' must be a non-empty list of edge IDs")
+            if len(set(refs)) != len(refs):
+                raise ValueError(f"panel step {n}: 'edges' must not repeat an edge ID")
+            unknown = sorted(set(refs) - edge_ids)
+            if unknown:
+                raise ValueError(f"panel step {n}: unknown edge IDs {unknown}")
+            sc.step_edges.append((n, tuple(refs)))
     P.texts(sc, th, page.get("texts"), geo.ev)
     if page.get("panel"):
         P.sidebar(sc, th, page["panel"], geo.ev, used)

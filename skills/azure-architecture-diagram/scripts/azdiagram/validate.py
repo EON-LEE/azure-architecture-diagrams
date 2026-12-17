@@ -1,5 +1,6 @@
 """Layout checks. Errors fail the render (exit code 1); warnings need a human look at the PNG."""
 import math
+from collections import Counter
 
 from . import textfit
 from .components import backdrop
@@ -178,7 +179,7 @@ def validate(sc, measured=None):
                 add("error", "edge-reenter", f"edge {e.id} runs inside its {what} {lid}", e.id, lid)
         if any(abs(p[0] - q[0]) > EPS and abs(p[1] - q[1]) > EPS for p, q in segs):
             add("warning", "edge-diagonal", f"edge {e.id} has a diagonal segment", e.id)
-        if e.arrow in ("end", "both") and math.dist(*segs[-1]) < 14:
+        if math.dist(*segs[-1]) < 14:
             add("warning", "edge-short-tail", f"edge {e.id}: last segment is under 14px", e.id)
     for i, a in enumerate(edges):
         for b in edges[i + 1:]:
@@ -214,10 +215,30 @@ def validate(sc, measured=None):
                     if any(_near_seg((b.cx, b.cy), p, q, b.r - 2) for p, q in segments(e.points)):
                         add("warning", "badge-on-edge", f"badge {b.n} sits on edge {e.id}; this style places "
                             "badges beside the line", b.id, e.id)
-    flow, steps = {b.n for b in badges if b.role == "flow"}, set(sc.steps)
-    if steps and flow != steps:
-        add("warning", "steps-badges", f"workflow steps {sorted(steps - flow)} have no badge on the diagram; "
-            f"badges {sorted(flow - steps)} have no step")
+    flow = [b.n for b in badges if b.role == "flow"]
+    flow_counts, step_counts = Counter(flow), Counter(sc.steps)
+    missing, extra = list((step_counts - flow_counts).elements()), list((flow_counts - step_counts).elements())
+    duplicate_flow = sorted(n for n, count in flow_counts.items() if count > 1)
+    duplicate_steps = sorted(n for n, count in step_counts.items() if count > 1)
+    if missing or extra or duplicate_flow or duplicate_steps:
+        details = []
+        if missing:
+            details.append(f"steps without badges {missing}")
+        if extra:
+            details.append(f"badges without steps {extra}")
+        if duplicate_flow:
+            details.append(f"duplicate diagram badges {duplicate_flow}")
+        if duplicate_steps:
+            details.append(f"duplicate workflow steps {duplicate_steps}")
+        add("warning", "steps-badges", "; ".join(details), "panel")
+    for n, refs in sc.step_edges:
+        if not any(bn == n and edge_id in refs for bn, edge_id in sc.badge_edges):
+            add("warning", "step-flow-badge", f"workflow step {n} has no matching badge on its mapped edges",
+                "panel")
+    add("info", "review-scope",
+        "Structural and drawing checks do not prove Azure service compatibility, network placement, access "
+        "boundaries, or that prose matches the intended architecture. A human must review the spec, Learn "
+        "sources, mapped flows, and rendered diagram before sign-off.", sc.page_id)
     _design(sc, add, texts, edges, badges, images, tb)
     _access(sc, add, edges, badges, tb)
     return out
