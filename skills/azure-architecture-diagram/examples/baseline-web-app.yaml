@@ -95,32 +95,40 @@ panel:
   box: [1460, 0, 1920, 1080]
   steps:
     - kind: request
+      edges: [e1]
       text: 사용자가 HTTPS로 **Application Gateway**의 공용 IP 주소에 요청을 보냅니다.
     - kind: request
+      edges: [e2]
       text: >-
         Application Gateway가 XSS · SQL 삽입 같은 공격을 막는 **WAF** 규칙을 평가합니다. 위반하면 오류를
         반환하고, 통과하면 백 엔드 풀인 App Service 기본 도메인으로 라우팅합니다.
     - kind: control
+      edges: [e3]
       text: >-
         VNet에 연결된 **프라이빗 DNS 영역**의 A 레코드가 App Service 기본 도메인을 프라이빗 엔드포인트 IP
         주소로 확인합니다.
     - kind: request
+      edges: [e4]
       text: >-
         Application Gateway가 프라이빗 엔드포인트를 거쳐 가용성 영역 3곳에 배포된 **App Service** 인스턴스로
         요청을 전달합니다.
     - kind: action
+      edges: [e5]
       text: >-
         App Service가 SQL Database · Key Vault · Storage의 DNS 이름으로 요청을 보내면 **VNet 통합**이 요청을
         가상 네트워크로 라우팅합니다.
     - kind: action
+      edges: [e6, e6a, e6b]
       text: >-
         프라이빗 DNS 영역이 서비스 도메인을 프라이빗 엔드포인트 IP 주소로 확인하고, 가상 네트워크가 요청을 해당
         **프라이빗 엔드포인트**로 보냅니다.
     - kind: action
+      edges: [e7a, e7b, e7c]
       text: >-
         SQL Database · Key Vault · Storage는 공용 액세스를 차단하고 프라이빗 엔드포인트로만 요청을 받습니다.
         App Service는 **관리 ID**로 인증합니다.
     - kind: control
+      edges: [e8]
       text: >-
         **Application Insights**와 **Azure Monitor**가 로그와 메트릭을 수집하고, 상태 모델(선택 사항)이
         워크로드 전체의 상태를 요약합니다.

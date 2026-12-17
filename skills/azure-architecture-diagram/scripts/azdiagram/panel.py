@@ -96,10 +96,12 @@ def badges(sc, th, items, ev):
     bs, tbs = th["badge"], None
     for b in items or []:
         kind = b.get("kind")
+        edge_id = None
         if "edge" in b:
             tbs = tbs if tbs is not None else [text_box(t, None) for t in sc.of(Text)]
             e, (c, x, y) = _on_edge(sc, b, bs["r"], tbs)
             kind = kind or e.kind
+            edge_id = e.id
             if c:
                 sc.findings.append({
                     "level": "warning", "code": "badge-placement", "ids": [e.id],
@@ -108,7 +110,8 @@ def badges(sc, th, items, ev):
         else:
             x, y = (ev(v) for v in b["at"])
         sc.add(Badge(sc.uid("badge"), x, y, str(b["n"]), badge_color(th, kind or "request"), bs["r"],
-                     bs["size"], "flow", ring=backdrop(sc, th, x, y)))
+                     bs["size"], "flow", ring=backdrop(sc, th, x, y), edge=edge_id))
+        sc.badge_edges.append((str(b["n"]), edge_id))
 
 
 def texts(sc, th, items, ev):
@@ -235,6 +238,49 @@ def _legend_rows(th, p, used_kinds, inner):
         rows.append(("note", line, dy))
         dy += ps["legend_note_h"]
     return rows
+
+
+def sidebar_height(th, p, width, used_kinds):
+    """Minimum content height, using the same wrapping and legend rows as sidebar()."""
+    ps = th["panel"]
+    inner = width - 2 * ps["pad"]
+    rows = _legend_rows(th, p, used_kinds, inner)
+    legend_height = rows[-1][2] + 22 + 32 if rows else ps["pad"]
+    if th["style"] == "reference":
+        y = ps["top"]
+        if p.get("title"):
+            y += ps["title"] + 8
+        y += len(textfit.wrap(p.get("note", ""), ps["note"], False, inner)) * (ps["note"] + 6)
+        if p.get("title") or p.get("note"):
+            y += 30
+        for step in p.get("steps") or []:
+            value = (f"**{step['title']}** " if step.get("title") else "") + str(step.get("text", ""))
+            lines = textfit.wrap_rich(value, ps["step_text"], width - ps["pad"] - ps["text_dx"])
+            y += max(1, len(lines)) * ps["line_h"] + ps["step_gap"]
+    else:
+        y = 42 + 52
+        notes = textfit.wrap(p.get("note", ""), ps["note"], False, width - 48)
+        y += 26 + max(0, len(notes) - 1) * 18 if notes else 0
+        for step in p.get("steps") or []:
+            lines = textfit.wrap(step.get("text", ""), ps["step_text"], False, width - 78)
+            y += len(lines) * ps["line_h"] + 3 + ps["step_gap"] + ps["step_title"] + 12
+    return y + legend_height
+
+
+def band_height(th, band, width):
+    if th["style"] != "reference":
+        return 90 * th["scale"]
+    from .refstyle import core_box, label_layout
+    items = band.get("items") or []
+    slot = (width - 28) / max(1, len(items))
+    size = band.get("icon_size", round(th["icon"]["size"] * 0.625, 2))
+    height = size
+    for item in items:
+        node = {"id": "measure", "icon_size": size, "label_w": slot - size - th["icon"]["gap"] - 16,
+                **item, "label_pos": "right"}
+        outer = label_layout(th, node, core_box(th, node, 0, 0))["outer"]
+        height = max(height, outer[3] - outer[1])
+    return height + 24 + (18 + th["group"]["label"] if band.get("label") else 0)
 
 
 def legend(sc, th, p, pid, box, used_kinds, content_bottom):

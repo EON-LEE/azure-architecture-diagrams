@@ -101,7 +101,8 @@ REFERENCE = {
     },
     "panel": {"fill": "#EFF1F3", "radius": 0, "step_text": 16.5, "line_h": 23, "step_gap": 14, "max_gap": 48,
               "top": 64, "pad": 28, "badge_dx": 40, "text_dx": 66, "grow_max": 1.12, "lead_max": 1.6},
-    "header": {"title": 40, "title_line_h": 48, "desc": 17, "desc_line_h": 23, "desc_max_em": 80},
+    # A wrapped title needs at least the browser line box of the CJK fonts (about 1.35-1.45 em).
+    "header": {"title": 40, "title_line_h": 56, "desc": 17, "desc_line_h": 23, "desc_max_em": 80},
 }
 PRESETS = {"reference": REFERENCE, "card": {}}
 

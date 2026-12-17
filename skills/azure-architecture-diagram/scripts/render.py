@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Render an architecture spec (YAML) to draw.io, SVG and PNG, then validate the layout.
+"""Render an architecture spec (YAML) to draw.io, SVG, PNG and PPTX, then validate the layout.
 
 Usage: python render.py SPEC.yaml --out DIR [--icons DIR] [--no-png] [--scale 1.25] [--strict]
-Exit codes: 0 clean, 1 layout errors (or warnings with --strict), 2 spec or icon errors.
+Exit codes: 0 clean, 1 layout errors (or warnings with --strict), 2 spec, icon or PPTX export errors.
 """
 import argparse
 import json
@@ -22,10 +22,14 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="output directory")
     ap.add_argument("--icons", help="icon cache directory (default: AZDIAGRAM_ICON_CACHE or user cache)")
     ap.add_argument("--no-png", action="store_true", help="skip browser rendering (no PNG, PIL metrics)")
+    ap.add_argument("--pptx", action="store_true", help="also export editable PPTX (browser needed for icon fallbacks)")
+    ap.add_argument("--editable-png", action="store_true", help="also write .drawio.png with the complete editable diagram")
     ap.add_argument("--scale", type=float, default=1.25, help="PNG device scale factor")
     ap.add_argument("--strict", action="store_true", help="fail on warnings too")
     ap.add_argument("--debug", action="store_true", help="show the traceback of spec errors")
     a = ap.parse_args(argv)
+    if a.editable_png and a.no_png:
+        ap.error("--editable-png requires PNG output; remove --no-png")
 
     lib = IconLibrary(a.icons)
     try:
@@ -50,6 +54,24 @@ def main(argv=None):
     if not a.no_png:
         from azdiagram import png
         measured = png.render(jobs, a.scale)
+        if a.editable_png:
+            for _, image, _, _ in jobs:
+                png.embed_drawio(image, image.with_suffix(".drawio.png"), out / f"{name}.drawio")
+    if a.pptx:
+        try:
+            from azdiagram import pptxout
+        except ModuleNotFoundError as exc:
+            if exc.name != "pptx":
+                raise
+            print("PPTX export error: install python-pptx using the skill requirements.txt", file=sys.stderr)
+            return 2
+        try:
+            pptxout.write(scenes, lib, out / f"{name}.pptx")
+        except (ValueError, OSError, RuntimeError) as exc:
+            if a.debug:
+                raise
+            print(f"PPTX export error: {exc.__class__.__name__}: {exc}", file=sys.stderr)
+            return 2
 
     report, errors, warnings = {}, 0, 0
     for sc, job in zip(scenes, jobs):

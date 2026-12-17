@@ -126,19 +126,25 @@ def card(sc, th, n, box, lib):
 def glyph(sc, th, n, box, lib):
     gs, (x1, y1, x2, y2) = th["glyph"], box
     nid, cy = n["id"], (y1 + y2) / 2
-    sc.add(Rect(nid, x1, y1, x2 - x1, y2 - y1, parent=n.get("parent") or "1", container=True,
-                role="node", owner=nid))
-    tx = x1
+    if n.get("icon"):
+        sc.add(Rect(nid, x1, y1, x2 - x1, y2 - y1, parent=n.get("parent") or "1", container=True,
+                    role="node", owner=nid))
+    else:
+        sc.add(Rect(nid, x1, y1, x2 - x1, y2 - y1, "#FFFFFF", color(th, "line"), 1.5, 8,
+                    parent=n.get("parent") or "1", container=True, role="node", owner=nid))
+    tx = x1 + 14
+    right = x2 - 14
     if n.get("icon"):
         isz = n.get("icon_size", gs["icon"])
         icon(sc, lib, n["icon"], x1, cy - isz / 2, isz, nid, nid, n.get("stand_in", False))
         tx = x1 + isz + 10
+        right = x2
     ts, ds = n.get("title_size", gs["title"]), n.get("detail_size", gs["detail"])
     if n.get("detail"):
-        text(sc, th, tx, cy - 3, n["title"], ts, "ink", True, x2 - tx, "start", nid, nid)
-        text(sc, th, tx, cy + 16, n["detail"], ds, "muted", False, x2 - tx, "start", nid, nid)
+        text(sc, th, tx, cy - 3, n["title"], ts, "ink", True, right - tx, "start", nid, nid)
+        text(sc, th, tx, cy + 16, n["detail"], ds, "muted", False, right - tx, "start", nid, nid)
     else:
-        text(sc, th, tx, cy + ts * 0.36, n["title"], ts, "ink", True, x2 - tx, "start", nid, nid)
+        text(sc, th, tx, cy + ts * 0.36, n["title"], ts, "ink", True, right - tx, "start", nid, nid)
 
 
 def tile(sc, th, n, box, lib):

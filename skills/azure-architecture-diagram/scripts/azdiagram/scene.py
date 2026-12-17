@@ -79,6 +79,7 @@ class Badge:
     role: str = "flow"  # "flow" badges mark edges; "panel" badges number the workflow steps
     parent: str = "1"
     ring: str = "#FFFFFF"  # outline color; matches the fill behind the badge
+    edge: str | None = None  # edge the badge was placed beside; draw.io keeps it on that edge when edited
 
 
 @dataclass
@@ -105,6 +106,8 @@ class Scene:
         self.core = {}  # icon nodes: icon/cluster box; `boxes` also covers the label below it
         self.no_edges = set()  # logical ids that edges must not cross (panels, bands)
         self.steps = []
+        self.step_edges = []
+        self.badge_edges = []
         self.findings = []  # layout problems found while building (reported by validate)
         self.fills = {}  # logical id -> fill color of filled groups and panels (for halos and rings)
 

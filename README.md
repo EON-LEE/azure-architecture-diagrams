@@ -1,13 +1,18 @@
 # azure-architecture-diagrams
 
-Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침에 따라 Azure 서비스 아키텍처 다이어그램을 그리는 에이전트 스킬입니다. 에이전트가 YAML 사양을 작성하면 렌더러가 draw.io, SVG, PNG 파일을 만들고 레이아웃과 디자인을 검증합니다.
+Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침에 따라 Azure 서비스 아키텍처 다이어그램을 그리는 에이전트 스킬입니다. 에이전트가 YAML 사양을 작성하면 렌더러가 draw.io, SVG, PNG 파일을 만들고 레이아웃과 디자인을 검증합니다. `--pptx`를 지정하면 편집 가능한 PowerPoint도 만들고, `--editable-png`를 지정하면 draw.io 원본을 내장한 PNG도 만듭니다.
 
 ## 기능
 
 - **공식 아이콘:** Azure, Microsoft Fabric, Microsoft 365, Power Platform, Microsoft Entra, Dynamics 365의 6개 아이콘 팩을 씁니다. 아이콘은 Microsoft 공식 배포처에서 내려받아 사용자 캐시에 저장합니다.
 - **참조 아키텍처 스타일:** 기본 스타일 `reference`는 얇은 직각 범위 경계, 64px 공식 아이콘, 직교선, 선 옆의 번호 배지, 오른쪽 단계 패널, 아래쪽 공통 서비스 밴드로 그립니다. `card` 스타일은 노드를 상자형 카드로 그립니다.
-- **번호 단계:** 그림의 번호 배지와 오른쪽 패널의 단계 설명을 1:1로 맞춥니다. 번호가 맞지 않으면 경고합니다.
+- **자동 격자 배치(선택):** `layout: grid`와 노드별 `pos: [열, 행]`을 쓰면 렌더러가 그룹 테두리, 행·열 간격, 캔버스, 패널, 밴드의 크기를 계산합니다. 레이블이 있는 직선 연결과 그룹 제목의 폭만큼 간격을 넓힙니다. 그룹 테두리는 구성원 노드만 감싸며, 구성원이 아닌 노드가 테두리 안에 들어가면 사양 오류를 냅니다. `layout`을 생략하면 기존 수동 좌표 배치를 쓰며 결과가 바뀌지 않습니다.
+- **추적 가능한 흐름:** 화살표는 `from`에서 `to`로만 향합니다. 패널 단계에 연결 ID 목록을 지정하면 존재하지 않는 연결, 맞지 않는 배지, 중복 번호를 확인합니다.
+- **간결한 기본 경로:** 경로 좌표가 없으면 정렬된 노드는 직선으로 연결하고, 그 외에는 노드·아이콘·기존 글자를 피하는 짧은 직교 경로를 찾습니다. 아이콘 없는 외부 주체는 중립 테두리 상자로 표시합니다.
+- **draw.io 편집 원본:** 노드는 아이콘과 레이블을 담은 컨테이너이고 연결선은 노드에 연결됩니다. 연결선 레이블과 선 옆 번호 배지는 연결선의 자식이므로 draw.io에서 노드를 옮겨도 선을 따라 움직입니다. `--editable-png`는 PNG 안에 draw.io 원본 전체(모든 페이지)를 넣습니다.
+- **PowerPoint 출력:** `--pptx`로 페이지마다 슬라이드를 만듭니다. 텍스트·범위 경계·번호 배지·경로는 개별 도형으로 편집할 수 있습니다. 공식 아이콘은 원본 SVG와 PNG 대체 이미지를 함께 내장합니다. 경로는 자유형 선이며 노드를 이동해도 자동으로 다시 연결되지 않습니다. 아이콘 내부 SVG 경로를 개별 도형으로 분해하지 않습니다.
 - **자동 검증:** 겹침, 캔버스 이탈, 글자 잘림, 엣지 교차, 큰 빈 공간, 정렬 어긋남을 검사합니다. 대비가 WCAG 2.1 기준보다 낮거나 흐름을 색으로만 구분하면 경고합니다.
+- **수동 설계 검토:** 검증기는 그림의 구조와 가독성을 검사합니다. Azure 서비스 호환성·네트워크 위치·권한·설계 설명의 의미까지 증명하지 않으며, Learn 근거와 실제 설계에 대한 검토가 필요합니다.
 - **출처 기록:** `icon-provenance.json`에 아이콘별 출처 URL, 이용 조건, SHA-256 해시, 사용 위치를 기록합니다.
 
 ## 구성
@@ -22,12 +27,13 @@ Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침에 따�
 | [`references/style-guide.md`](skills/azure-architecture-diagram/references/style-guide.md) | 배치 순서, 디자인 기능, 검증 코드별 수정 방법, PNG 점검 목록 |
 | [`references/icon-catalog.md`](skills/azure-architecture-diagram/references/icon-catalog.md) | 아이콘 팩, 키 형식, 자주 쓰는 키, 대체 아이콘, 이용 조건 |
 | [`references/learn-sources.md`](skills/azure-architecture-diagram/references/learn-sources.md) | 근거로 쓰는 Microsoft Learn 문서와 각 문서에서 가져온 규칙 |
-| [`examples/baseline-web-app.yaml`](skills/azure-architecture-diagram/examples/baseline-web-app.yaml) | 영역 중복 App Service 기준 아키텍처의 예시 사양 |
+| [`examples/baseline-web-app.yaml`](skills/azure-architecture-diagram/examples/baseline-web-app.yaml) | 영역 중복 App Service 기준 아키텍처의 예시 사양(수동 배치) |
+| [`examples/baseline-web-app-grid.yaml`](skills/azure-architecture-diagram/examples/baseline-web-app-grid.yaml) | 같은 기준 아키텍처를 `layout: grid`로 작성한 예시 사양 |
 
 ## 요구 사항
 
 - Python 3. Windows의 Python 3.12에서 확인했습니다.
-- Python 패키지 `pyyaml`, `pillow`, `playwright`.
+- Python 패키지 `pyyaml`, `pillow`, `playwright`, `python-pptx`(`--pptx`용). 목록은 스킬 폴더의 `requirements.txt`에 있습니다.
 - PNG 출력용 브라우저. 렌더러는 Microsoft Edge, Google Chrome, Playwright Chromium 순서로 찾습니다.
 - 한글 글꼴. 렌더러는 Windows의 맑은 고딕, macOS의 Apple SD Gothic Neo, Linux의 Noto Sans CJK KR을 찾습니다.
 
@@ -76,7 +82,7 @@ gh skill install EON-LEE/azure-architecture-diagrams azure-architecture-diagram 
 1. 패키지를 설치합니다.
 
    ```
-   python -m pip install pyyaml pillow playwright
+   python -m pip install -r requirements.txt
    ```
 
 2. Edge와 Chrome이 모두 없으면 Playwright Chromium을 설치합니다.
@@ -104,8 +110,8 @@ Windows PowerShell에서 한글 메시지가 깨지면 명령 전에 `$env:PYTHO
 
 1. Microsoft Learn에서 가장 가까운 참조 아키텍처를 찾아 서비스, 흐름, 범위 경계를 확인합니다.
 2. 공식 아이콘 키를 찾아 YAML 사양을 작성합니다.
-3. `--strict` 옵션으로 렌더링하고 오류와 경고가 없어질 때까지 사양을 고칩니다.
-4. PNG를 직접 열어 글자 잘림, 겹침, 배지 위치, 흐름 방향을 확인합니다.
+3. 패널 단계마다 관련 `edges` ID를 기록하고 `--strict` 옵션으로 렌더링합니다.
+4. PNG와 `review-scope` 결과를 확인하고 서비스 경계·흐름·네트워크 의미를 Learn 근거에 맞춰 사람이 검토합니다.
 
 ### 렌더러 직접 실행
 
@@ -115,22 +121,40 @@ Windows PowerShell에서 한글 메시지가 깨지면 명령 전에 `$env:PYTHO
 python scripts/render.py examples/baseline-web-app.yaml --out out/baseline-web-app --strict
 ```
 
+자동 격자 배치 예시는 다음 명령으로 렌더링합니다.
+
+```
+python scripts/render.py examples/baseline-web-app-grid.yaml --out out/baseline-web-app-grid --strict
+```
+
+PowerPoint도 함께 만들려면 명령에 `--pptx`를 추가합니다. `--pptx`를 추가해도 다른 결과물은 바뀌지 않습니다. `--no-png --pptx`에서도 아이콘의 PNG 대체 이미지를 만들 브라우저가 필요합니다. 여러 페이지는 하나의 `.pptx`에 들어가며, 슬라이드 크기는 가장 넓은 페이지와 가장 높은 페이지를 기준으로 통일합니다. 작은 페이지는 비율을 유지한 채 가운데 배치합니다.
+
+이미지 한 파일로 편집 원본까지 전달하려면 `--editable-png`를 추가합니다. PNG마다 draw.io 원본 전체(모든 페이지)를 넣은 `.drawio.png`를 만듭니다. `--no-png`와 함께 쓸 수 없습니다.
+
+편집 원본을 전달할 때는 SVG 기반 PNG만 보지 말고 draw.io와 PowerPoint 자체에서 열거나 이미지로 내보내 확인합니다. 구체적인 절차와 제한은 [스타일 가이드](skills/azure-architecture-diagram/references/style-guide.md)의 출력 형식 검토를 따릅니다. draw.io나 PowerPoint에서 고친 내용은 YAML 사양에 반영되지 않습니다.
+
 | 결과물 | 내용 |
 | --- | --- |
 | `{name}.drawio` | 편집할 수 있는 원본 |
 | `{name}.png`, `{name}.svg` | 문서와 발표에 쓰는 이미지 |
+| `{name}.pptx` | `--pptx`로 만드는 편집 가능한 PowerPoint |
+| `{name}.drawio.png` | `--editable-png`로 만드는, draw.io 원본을 내장한 PNG |
 | `{name}-validation.json` | 페이지별 검증 결과 |
 | `icon-provenance.json` | 사용한 아이콘의 출처 URL, 이용 조건, SHA-256 해시, 사용 위치 |
+
+`--strict` 성공은 구조·레이아웃 경고가 없다는 뜻이며 아키텍처 정확성이나 배포 준비 완료를 의미하지 않습니다. 검증 보고서는 제한 범위를 `review-scope` 항목으로 항상 기록합니다.
 
 | 종료 코드 | 의미 |
 | --- | --- |
 | 0 | 오류가 없습니다. `--strict`에서는 경고도 없습니다. |
 | 1 | 레이아웃 오류가 있습니다. `--strict`에서는 경고도 포함합니다. |
-| 2 | 사양 오류나 아이콘 오류가 있습니다. |
+| 2 | 사양 오류, 아이콘 오류, PPTX 출력 오류가 있거나 옵션 조합이 잘못되었습니다. |
+
+회귀 검사는 저장소 루트에서 `python -m unittest discover -s tests -v`로 실행합니다.
 
 ## 라이선스와 아이콘 이용 조건
 
 - 이 저장소의 코드와 문서는 [MIT 라이선스](LICENSE)를 따릅니다.
 - 이 저장소에는 아이콘 파일이 없습니다. `icon_tool.py fetch`가 Microsoft 공식 배포처에서 아이콘을 내려받습니다.
 - 이 저장소의 MIT 라이선스는 아이콘에 적용되지 않습니다. 아이콘에는 팩마다 정한 이용 조건이 적용됩니다. 예를 들어 Microsoft는 Azure 아이콘을 아키텍처 다이어그램, 교육 자료, 문서에 쓰도록 허용합니다.
-- 렌더러가 만든 PNG, SVG, draw.io 파일에는 아이콘이 들어 있습니다. 결과물을 배포하기 전에 [아이콘 카탈로그의 이용 조건](skills/azure-architecture-diagram/references/icon-catalog.md#이용-조건)을 확인합니다.
+- 렌더러가 만든 PNG, SVG, draw.io, PowerPoint 파일에는 아이콘이 들어 있습니다. 결과물을 배포하기 전에 [아이콘 카탈로그의 이용 조건](skills/azure-architecture-diagram/references/icon-catalog.md#이용-조건)을 확인합니다.

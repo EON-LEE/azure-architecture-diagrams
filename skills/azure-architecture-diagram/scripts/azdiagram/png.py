@@ -1,5 +1,6 @@
 """Headless-browser rendering: PNG export plus measured text boxes for validation."""
 from pathlib import Path
+from urllib.parse import quote
 
 MEASURE = """() => [...document.querySelectorAll('text[data-id]')].map(t => {
   const b = t.getBBox();
@@ -18,7 +19,7 @@ def _launch(pw):
                        "run 'python -m playwright install chromium', or pass --no-png.")
 
 
-def render(jobs, scale=1.25):
+def render(jobs, scale=1.25, transparent=False):
     """jobs: [(svg_path, png_path, width, height)]. Returns {str(svg_path): [measured text boxes]}."""
     from playwright.sync_api import sync_playwright
 
@@ -32,8 +33,21 @@ def render(jobs, scale=1.25):
                 page.goto(Path(svg).resolve().as_uri(), wait_until="load")
                 page.evaluate("document.fonts.ready.then(() => true)")
                 out[str(svg)] = page.evaluate(MEASURE)
-                page.screenshot(path=str(png), animations="disabled")
+                page.screenshot(path=str(png), animations="disabled", omit_background=transparent)
                 page.close()
         finally:
             browser.close()
     return out
+
+
+def embed_drawio(source, target, model):
+    """Write a separate PNG with the complete mxfile, as draw.io's PNG importer expects."""
+    from PIL import Image, PngImagePlugin
+
+    metadata = PngImagePlugin.PngInfo()
+    with Image.open(source) as image:
+        for key, value in image.text.items():
+            if key != "mxfile":
+                metadata.add_text(key, value)
+        metadata.add_text("mxfile", quote(Path(model).read_text(encoding="utf-8"), safe="~()*!.'-"))
+        image.save(target, pnginfo=metadata)
