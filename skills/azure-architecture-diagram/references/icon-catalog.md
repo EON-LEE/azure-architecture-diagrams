@@ -10,6 +10,8 @@
 | --- | --- |
 | 아이콘 팩 | Microsoft가 배포하는 공식 아이콘 압축 파일 하나다. 렌더러는 6개 팩을 쓴다. |
 | 캐시 | 내려받은 아이콘 팩을 저장하는 사용자 폴더다. |
+| 스킬 아이콘 폴더 | 스킬 폴더의 `icons/`다. 오프라인 번들에만 있으며, 팩마다 `팩 이름.json` 파일이 하나 있다. |
+| 오프라인 번들 | `icon_tool.py bundle`이 만드는 업로드용 스킬 ZIP이다. 스킬 파일, 아이콘 JSON, PyYAML이 들어 있다. |
 | 아이콘 폴더 | 압축 파일에서 SVG가 들어 있는 기준 폴더다. `scripts/packs.json`의 `root` 값이다. |
 | 아이콘 키 | 사양에서 아이콘 하나를 가리키는 문자열이다. `팩:이름` 또는 `팩:폴더/이름` 형식이다. |
 | 정리한 이름 | SVG 파일 이름에서 `.svg`와 팩별 접두사, 접미사를 뺀 이름이다. |
@@ -40,50 +42,144 @@ Azure 아키텍처 아이콘 문서는 Azure 아이콘과 함께 Microsoft 365, 
 2. 환경 변수 `AZDIAGRAM_ICON_CACHE`
 3. `%LOCALAPPDATA%\azure-architecture-diagram\icons`. `LOCALAPPDATA`가 없으면 `~/.cache/azure-architecture-diagram/icons`다.
 
+렌더러와 `icon_tool.py`는 팩을 다음 순서로 찾는다.
+
+1. 캐시 폴더의 압축 파일
+2. 스킬 아이콘 폴더의 `팩 이름.json`
+
+- 렌더러는 그리기 전에 사양의 모든 `icon`과 `icons` 값에서 팩 이름을 모은다. 없는 팩이 있으면 모든 팩 이름을 한 메시지로 알리고 종료 코드 2로 끝난다.
 - 렌더러는 압축 파일을 풀지 않고 메모리에서 SVG를 읽는다.
-- 캐시에 유효한 파일이 있으면 `fetch`는 내려받지 않는다. 다시 내려받으려면 `--force`를 붙인다.
+- 캐시에 유효한 파일이 있거나 스킬 아이콘 폴더에 팩이 있으면 `fetch`는 내려받지 않는다. 다시 내려받으려면 `--force`를 붙인다.
 - `fetch`는 받은 파일을 `.part` 파일로 저장하고 압축 형식과 아이콘 폴더의 SVG를 검사한다. 검사를 통과해야 캐시 파일을 바꾼다. 내려받기에 실패하면 기존 캐시 파일은 그대로 남는다.
 - `fabric` 팩은 `npm pack`을 먼저 시도한다. npm이 없거나 실패하면 `packs.json`의 `url`에서 받는다.
-- 필수: 아이콘 압축 파일과 SVG 파일을 저장소에 커밋하지 않는다.
+- 필수: 아이콘 압축 파일, SVG 파일, 스킬 아이콘 폴더, 오프라인 번들 ZIP을 저장소에 커밋하지 않는다. 저장소의 `.gitignore`는 `*.zip`, 스킬 아이콘 폴더, `scripts/yaml/`을 제외한다.
 
 ### 내려받기에 실패하면
 
-`fetch`가 실패하면 표준 오류에 다음 형식의 메시지를 출력하고 종료 코드 1로 끝난다.
+`fetch`는 실패한 팩마다 오류를 한 줄씩 출력한다. 이어서 모든 선택지를 한 메시지로 출력하고 종료 코드 1로 끝난다. 다음은 `azure` 팩이 실패했을 때 표준 오류의 예다.
 
 ```
-azure: FAILED (url: <오류 내용>). Download it from https://learn.microsoft.com/azure/architecture/icons/ and run: icon_tool.py import azure <file>
+azure: FAILED (url: <오류 내용>)
+Icon packs not downloaded: azure. Choose one option (agents: give the user all options in one message):
+  1. Allow HTTPS to arch-center.azureedge.net, then run the same fetch command again.
+  2. If skill scripts have no network access (for example in Microsoft 365 Copilot or Copilot Studio), build an offline bundle on a computer with network and upload it as the skill once: icon_tool.py fetch --packs azure, then icon_tool.py bundle --out FILE.zip. See references/icon-catalog.md, section '네트워크 없이 쓰기'.
+  3. Download these archives and run icon_tool.py import PACK FILE for each. An import lasts only as long as this environment's icon cache:
+     azure: https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip
 ```
 
-이 경우 다음 순서로 진행한다.
+필수: 에이전트는 세 선택지를 한 메시지로 사용자에게 안내한다. 압축 파일을 팩마다 따로 요청하지 않는다.
 
-1. 브라우저로 메시지에 나온 출처 문서를 연다.
-2. 이용 조건을 확인하고 압축 파일을 내려받는다.
-3. 내려받은 파일을 캐시로 가져온다.
+- **1번:** 실행 환경의 관리자가 메시지에 나온 호스트로 가는 HTTPS를 허용한다. 그다음 같은 `fetch` 명령을 다시 실행한다.
+- **2번:** [네트워크 없이 쓰기](#네트워크-없이-쓰기)를 따른다. 스킬 스크립트에 네트워크가 없는 환경에서는 이 방법을 쓴다. 번들의 아이콘은 업로드한 스킬 파일에 들어 있으므로 새 대화에서도 쓸 수 있다.
+- **3번:** 다음 순서로 진행한다.
+  1. 브라우저로 팩의 출처 문서([아이콘 팩](#아이콘-팩) 표)를 열고 이용 조건을 확인한다.
+  2. 메시지에 나온 URL에서 압축 파일을 내려받는다.
+  3. 내려받은 파일을 캐시로 가져온다.
 
-   ```
-   python $SKILL/scripts/icon_tool.py import azure ./Azure_Public_Service_Icons_V25.zip
-   ```
+     ```
+     python $SKILL/scripts/icon_tool.py import azure ./Azure_Public_Service_Icons_V25.zip
+     ```
 
-4. 캐시 상태를 확인한다.
+  4. 캐시 상태를 확인한다.
 
-   ```
-   python $SKILL/scripts/icon_tool.py packs
-   ```
+     ```
+     python $SKILL/scripts/icon_tool.py packs
+     ```
 
 - `import`는 압축 형식과 아이콘 폴더만 검사한다. 버전은 검사하지 않는다.
 - 권장: `packs.json`에 적힌 버전과 같은 파일을 가져온다. 출처 기록은 `packs.json`의 제목과 URL을 쓰고, `archive_sha256`만 실제 파일에서 계산하기 때문이다.
 - `fabric` 팩의 형식은 tgz다. `import`는 zip 파일을 거부한다. 직접 받을 때는 `packs.json`의 `fabric` 항목에 있는 `url`의 tgz 파일을 받는다.
 
+## 네트워크 없이 쓰기
+
+Microsoft 365 Copilot이나 Copilot Studio에 업로드한 스킬은 스크립트가 네트워크에 접근할 수 없다. 이런 환경에서 `fetch`는 항상 실패한다. 아이콘을 넣은 오프라인 번들을 만들어 스킬로 한 번 업로드한다.
+
+### 실행 환경의 제약
+
+다음 내용은 2026-12-18에 Microsoft Learn 문서에서 확인했다.
+
+| 항목 | 내용 | 출처 |
+| --- | --- | --- |
+| 네트워크 | 스킬 스크립트는 실행 중에 네트워크에 접근할 수 없다. 브라우저를 사용하는 동안은 예외다. | [Build skills for Microsoft 365 Copilot Chat](https://learn.microsoft.com/plugins/build-copilot-chat-skills) |
+| 패키지 | 실행 중에 패키지를 설치할 수 없다. 실행 환경에 미리 설치된 패키지만 쓸 수 있다. 미리 설치된 목록에 `pillow`, `python-pptx`, Playwright가 있고 PyYAML은 없다. Playwright가 Python용인지는 문서에 없다. | [Skills in declarative agents](https://learn.microsoft.com/plugins/declarative-agent-skills#available-packages-and-tools) |
+| 파일 형식 | 스킬 패키지에는 허용된 형식만 넣을 수 있다. `.json`, `.yaml`, `.md`, `.txt`, `.py`는 허용되고 `.svg`, `.zip`, `.tgz`는 목록에 없다. | 위의 두 문서 |
+| ZIP 구조 | `SKILL.md`를 ZIP의 최상위에 둔다. `SKILL.md` 위에 감싸는 폴더를 두지 않는다. | [Build skills for Microsoft 365 Copilot Chat](https://learn.microsoft.com/plugins/build-copilot-chat-skills) |
+| Copilot Studio | `SKILL.md`가 들어 있는 ZIP을 업로드한다. 스크립트, 템플릿, 참고 문서를 함께 넣을 수 있다. | [Add and manage an uploaded skill](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/skills-add-existing) |
+
+그래서 아이콘 압축 파일(`.zip`, `.tgz`)은 스킬 패키지에 그대로 넣을 수 없다. 오프라인 번들은 아이콘을 JSON 파일로 바꿔 넣는다.
+
+### 번들 만들기
+
+네트워크가 되는 컴퓨터에서 다음 순서로 진행한다.
+
+1. 쓸 팩을 캐시에 받는다.
+
+   ```
+   python $SKILL/scripts/icon_tool.py fetch --packs azure,fabric,m365
+   ```
+
+2. 번들 ZIP을 만든다. 출력 파일은 스킬 폴더 밖에 둔다.
+
+   ```
+   python $SKILL/scripts/icon_tool.py bundle --out ./azure-architecture-diagram-skill.zip
+   ```
+
+3. 출력에서 ZIP 크기, 파일 수, 포함한 팩을 확인한다.
+4. ZIP을 스킬로 업로드한다.
+   - Microsoft 365 Copilot: **Plugins** > **Add** > **Upload**를 선택하고 ZIP을 고른다.
+   - Copilot Studio: 에이전트를 열고 **Build** 탭 > **Skills** > **Add skill** > **Upload a skill**을 선택한다.
+5. 업로드한 환경에서 `icon_tool.py packs`를 실행한다. 넣은 팩이 `bundle`로 표시되는지 확인한다.
+
+### 번들의 구성
+
+| ZIP 안의 경로 | 내용 |
+| --- | --- |
+| `SKILL.md` | ZIP의 최상위에 있다. |
+| `scripts/`, `references/`, `examples/`, `requirements.txt` | 스킬 파일이다. `__pycache__`, `.pyc`, 점(`.`)으로 시작하는 파일은 넣지 않는다. |
+| `icons/팩 이름.json` | 캐시의 압축 파일에서 꺼낸 모든 SVG와 원본 압축 파일의 이름, SHA-256, 출처 URL, 이용 조건이다. |
+| `scripts/yaml/` | 번들을 만든 컴퓨터에 설치된 PyYAML의 Python 파일과 라이선스 파일(`LICENSE.txt`, MIT)이다. 실행 환경에 PyYAML이 없어도 렌더러가 사양을 읽을 수 있다. |
+
+- `--packs`를 생략하면 캐시나 스킬 아이콘 폴더에 있는 모든 팩을 넣는다. 이때 `azure` 팩이 없으면 번들을 만들지 않는다.
+- 6개 팩을 모두 넣은 번들은 ZIP 약 1.5 MB, 파일 52개, 압축을 푼 크기 약 6.3 MB였다(2026-12-18 측정). 가장 큰 파일은 `icons/fabric.json`(약 2.6 MB)이다.
+- `bundle`은 ZIP을 쓰기 전에 다음 조건을 검사한다. 하나라도 어기면 ZIP을 쓰지 않고 종료 코드 2로 끝난다.
+  - `SKILL.md`의 `name`은 소문자, 숫자, 하이픈으로 된 64자 이하의 이름이다.
+  - `SKILL.md`의 `description`은 1~1,024자다.
+  - `SKILL.md`는 20,000자 미만이다.
+  - 모든 파일의 형식이 허용된 형식이다.
+- 번들 안의 렌더러는 설치된 PyYAML 대신 번들의 `scripts/yaml/`을 쓴다. 렌더러가 스크립트 폴더를 모듈 검색 경로의 맨 앞에 두기 때문이다.
+- 번들의 아이콘으로 그려도 출처 기록은 캐시로 그린 것과 같다. 자세한 내용은 [icon-provenance.json](#icon-provenancejson)에 있다.
+
+### 호스트별 업로드 한도
+
+호스트마다 업로드 한도가 다르다. 다음 값은 2026-12-18에 확인했다.
+
+| 호스트 | 한도 | 이 번들과의 관계 |
+| --- | --- | --- |
+| Microsoft 365 Copilot의 개인 스킬 업로드 | 문서에 숫자 한도가 없다. 문서는 호스트마다 파일 수, 폴더 깊이, 패키지 크기의 한도를 확인하라고 권한다. | 확인 필요 |
+| Agent Builder(선언적 에이전트에 추가하는 스킬) | ZIP 50 MB, 파일당 25 MB, 에이전트의 모든 스킬을 합쳐 파일 350개, 폴더 깊이 3 | 한도 안이다. 번들의 폴더 깊이는 2다. |
+| Copilot Cowork | 스킬마다 동반 파일 20개, 합계 10 MB | 파일 수가 한도를 넘는다. 이 번들은 Cowork용이 아니다. |
+
+### 확인하지 않은 사항
+
+- 실제 Microsoft 365 Copilot과 Copilot Studio에 번들을 업로드하고 실행하는 과정은 확인하지 않았다. 확인한 범위는 네트워크를 막고 캐시와 설치된 PyYAML을 숨긴 Windows와 Linux(WSL Ubuntu, Python 3.14)에서 번들의 렌더러를 실행한 결과다.
+- 실행 환경에 한글 글꼴과 Python용 Playwright 브라우저가 있는지는 문서에 없다. 한글 글꼴이 없으면 렌더링이 실패한다. 브라우저가 없으면 `--no-png`로 SVG와 draw.io만 만든다.
+
+### 번들의 이용 조건
+
+- 필수: 번들 ZIP에는 Microsoft 아이콘이 들어 있다. 번들을 공개 저장소, 공개 웹사이트, 마켓플레이스에 올리지 않는다.
+- 권장: 아키텍처 다이어그램을 만들 본인 또는 조직의 Copilot에만 업로드한다. 팩별 조건은 [이용 조건](#이용-조건)을 확인한다.
+
 ## icon_tool.py 명령
 
-캐시 폴더를 바꾸려면 하위 명령 앞에 `--icons DIR`을 쓴다. 예: `python $SKILL/scripts/icon_tool.py --icons ./icons packs`.
+캐시 폴더를 바꾸려면 하위 명령 앞에 `--icons DIR`을 쓴다. 예: `python $SKILL/scripts/icon_tool.py --icons ./icon-cache packs`.
 
 | 명령 | 하는 일 | 종료 코드 |
 | --- | --- | --- |
-| `packs` | 캐시 폴더와 팩별 파일 크기를 출력한다. 없는 팩은 `missing`으로 표시한다. | 0 |
-| `fetch [--packs a,b] [--force]` | 팩을 내려받는다. `--packs`에는 팩 이름을 쉼표로 구분해 쓴다. 생략하면 모든 팩을 내려받는다. | 0: 모두 성공했다. 1: 실패한 팩이 있다. 2: 알 수 없는 팩 이름이다. |
+| `packs` | 캐시 폴더, 스킬 아이콘 폴더, 팩별 상태와 파일 크기를 출력한다. 상태는 `cache`(캐시의 압축 파일), `bundle`(스킬 아이콘 폴더의 JSON), `missing`(없음) 중 하나다. | 0 |
+| `fetch [--packs a,b] [--force]` | 팩을 내려받는다. `--packs`에는 팩 이름을 쉼표로 구분해 쓴다. 생략하면 모든 팩을 내려받는다. 캐시나 스킬 아이콘 폴더에 있는 팩은 건너뛴다. | 0: 모두 성공했거나 이미 있다. 1: 실패한 팩이 있다. 2: 알 수 없는 팩 이름이다. |
 | `search QUERY [--pack P] [--limit N]` | 아이콘 키를 한 줄에 하나씩 출력한다. 기본 최대 개수는 40이다. | 0: 결과가 있다. 1: 결과가 없다. |
 | `import PACK PATH` | 직접 내려받은 압축 파일을 캐시에 복사한다. | 0: 성공했다. 1: 그 팩의 압축 파일이 아니다. 2: 알 수 없는 팩 이름이다. |
+| `bundle --out FILE.zip [--packs a,b]` | 아이콘을 넣은 업로드용 스킬 ZIP을 만든다. `--packs`를 생략하면 캐시나 스킬 아이콘 폴더에 있는 모든 팩을 넣는다. 자세한 내용은 [네트워크 없이 쓰기](#네트워크-없이-쓰기)에 있다. | 0: 성공했다. 1: 넣을 팩이 캐시나 스킬 아이콘 폴더에 없다. 2: 알 수 없는 팩 이름이거나, 출력 위치가 스킬 폴더 안이거나, 업로드 규칙을 어긴다. |
 
 ### 검색 규칙
 
@@ -150,7 +246,8 @@ icons: ["azure:networking/Application-Gateways", "azure:networking/Web-Applicati
 | --- | --- | --- |
 | `icon key '...' must look like 'pack:name'` | 팩 이름이나 콜론이 없다. | `팩:이름` 형식으로 쓴다. |
 | `unknown icon pack '...'. Packs: ...` | 팩 이름이 틀렸다. | 메시지의 팩 목록에서 고른다. |
-| `icon pack '...' is missing at ...` | 팩을 내려받지 않았다. | `python $SKILL/scripts/icon_tool.py fetch --packs <팩>`을 실행한다. |
+| `missing icon packs: ...` | 사양이 쓰는 팩이 캐시와 스킬 아이콘 폴더에 없다. 메시지는 없는 팩을 모두 나열한다. | 메시지에 나온 `icon_tool.py fetch --packs ...` 명령을 한 번 실행한다. 네트워크가 없으면 [네트워크 없이 쓰기](#네트워크-없이-쓰기)를 따른다. |
+| `... holds icons from ..., but this skill expects ...` | 스킬 아이콘 폴더의 JSON을 다른 버전의 팩으로 만들었다. | 지금 쓰는 스킬 버전에서 `icon_tool.py bundle`로 번들을 다시 만든다. |
 | `icon '...' not found. Similar: ...` | 이름이나 폴더가 틀렸거나 팩에 그 아이콘이 없다. | 후보에서 고르거나 `search`로 찾는다. 후보가 `none`이면 [잘못 쓰기 쉬운 키](#잘못-쓰기-쉬운-키)를 확인한다. |
 | `icon '...' is ambiguous: ...` | 키에 맞는 아이콘이 둘 이상이다. | 메시지에 나온 키 하나를 그대로 쓴다. 폴더 선택 기준은 [폴더가 필요한 키](#폴더가-필요한-키)에 있다. |
 
@@ -597,6 +694,7 @@ Teams 제품 아이콘은 없으므로 Teams 색의 일반 기호를 쓴다.
 
 - 기록은 키 문자열마다 하나다. 같은 아이콘을 다른 키로 쓰면 기록이 두 개 생긴다. 권장: 한 사양에서는 같은 아이콘을 같은 키로 쓴다.
 - 기록은 `key` 순서로 정렬한다.
+- 오프라인 번들의 아이콘으로 그려도 기록의 값은 캐시로 그린 것과 같다. `archive_sha256`은 번들을 만들 때 쓴 원본 압축 파일의 SHA-256이고, `member`와 `svg_sha256`도 원본 압축 파일 기준이다.
 
 ## 이용 조건
 

@@ -1,4 +1,4 @@
-"""Official icon packs: lookup by `pack:name`, search, and provenance records."""
+"""Official icon packs: lookup by `pack:name`, search, provenance records and offline bundles."""
 import hashlib
 import io
 import json
@@ -9,7 +9,10 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-PACKS_FILE = Path(__file__).resolve().parent.parent / "packs.json"
+SKILL_DIR = Path(__file__).resolve().parents[2]
+PACKS_FILE = SKILL_DIR / "scripts" / "packs.json"
+BUNDLED_DIR = SKILL_DIR / "icons"  # icons/<pack>.json, written into offline bundles by icon_tool.py bundle
+BUNDLE_FORMAT = 1
 
 
 class IconError(LookupError):
@@ -33,25 +36,44 @@ def cache_dir(override=None):
     return Path(base) / "azure-architecture-diagram" / "icons"
 
 
+def missing_message(packs, cache, bundled):
+    return (f"missing icon packs: {', '.join(packs)} (not in the icon cache {cache} or the skill's icons "
+            f"folder {bundled}). Run once: python scripts/icon_tool.py fetch --packs {','.join(packs)}. "
+            "If skill scripts have no network access (for example in Microsoft 365 Copilot or Copilot "
+            "Studio), upload the skill once as an offline bundle with icons: references/icon-catalog.md, "
+            "section '네트워크 없이 쓰기'.")
+
+
 class IconLibrary:
-    def __init__(self, cache=None):
+    def __init__(self, cache=None, bundled=None):
         self.packs = load_packs()
         self.cache = cache_dir(cache)
+        self.bundled = Path(bundled) if bundled else BUNDLED_DIR
         self._loaded = {}
         self._data = {}
         self.used = {}
 
-    def _load(self, pack):
-        if pack in self._loaded:
-            return self._loaded[pack]
-        if pack not in self.packs:
-            raise IconError(f"unknown icon pack '{pack}'. Packs: {', '.join(self.packs)}")
-        spec = self.packs[pack]
-        path = self.cache / spec["file"]
-        if not path.exists():
-            raise IconError(f"icon pack '{pack}' is missing at {path}. "
-                            f"Run: python scripts/icon_tool.py fetch --packs {pack}")
-        blob = path.read_bytes()
+    def source(self, pack):
+        """Where `pack` loads from: 'cache' (archive), 'bundle' (icons/<pack>.json) or None."""
+        if (self.cache / self.packs[pack]["file"]).exists():
+            return "cache"
+        if (self.bundled / f"{pack}.json").exists():
+            return "bundle"
+        return None
+
+    def missing(self, packs):
+        """Known packs among `packs` that are neither cached nor bundled, in packs.json order."""
+        wanted = set(packs)
+        return [p for p in self.packs if p in wanted and not self.source(p)]
+
+    def require(self, packs):
+        """Raise one IconError that names every missing pack, so all of them can be fetched at once."""
+        missing = self.missing(packs)
+        if missing:
+            raise IconError(missing_message(missing, self.cache, self.bundled))
+
+    def _archive(self, spec):
+        blob = (self.cache / spec["file"]).read_bytes()
         root = spec.get("root", "")
         files = {}
         if spec["format"] == "zip":
@@ -64,6 +86,26 @@ class IconLibrary:
             for m in tf.getmembers():
                 if m.isfile() and m.name.startswith(root) and m.name.lower().endswith(".svg"):
                     files[m.name[len(root):]] = (lambda m=m: tf.extractfile(m).read())
+        return files, hashlib.sha256(blob).hexdigest()
+
+    def _bundle(self, pack, spec):
+        path = self.bundled / f"{pack}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("format") != BUNDLE_FORMAT or data.get("archive") != spec["file"]:
+            raise IconError(f"{path} holds icons from {data.get('archive')!r}, but this skill expects "
+                            f"{spec['file']!r}. Rebuild the bundle with icon_tool.py bundle.")
+        files = {rel: (lambda s=svg: s.encode("utf-8")) for rel, svg in data["files"].items()}
+        return files, data["archive_sha256"]
+
+    def _load(self, pack):
+        if pack in self._loaded:
+            return self._loaded[pack]
+        if pack not in self.packs:
+            raise IconError(f"unknown icon pack '{pack}'. Packs: {', '.join(self.packs)}")
+        spec, how = self.packs[pack], self.source(pack)
+        if how is None:
+            raise IconError(missing_message([pack], self.cache, self.bundled))
+        files, sha256 = self._archive(spec) if how == "cache" else self._bundle(pack, spec)
         strip = [re.compile(p, re.I) for p in spec.get("strip", [])]
         entries, raw = [], {}
         for rel in sorted(files):
@@ -73,10 +115,18 @@ class IconLibrary:
             for rx in strip:
                 stem = rx.sub("", stem)
             entries.append((rel, folder, stem.strip(), norm(stem)))
-        info = {"sha256": hashlib.sha256(blob).hexdigest(), "files": files, "entries": entries,
-                "raw": raw}
+        info = {"sha256": sha256, "files": files, "entries": entries, "raw": raw}
         self._loaded[pack] = info
         return info
+
+    def export(self, pack):
+        """JSON-ready copy of a pack for an offline bundle: every SVG as text plus the identity of the
+        archive it came from, so provenance records stay identical to the cached archive."""
+        info, spec = self._load(pack), self.packs[pack]
+        return {"format": BUNDLE_FORMAT, "pack": pack, "title": spec["title"], "archive": spec["file"],
+                "archive_sha256": info["sha256"], "source_page": spec["source_page"],
+                "download": spec["url"], "terms": spec["terms"],
+                "files": {rel: info["files"][rel]().decode("utf-8") for rel in sorted(info["files"])}}
 
     def lookup(self, key):
         """Resolve `pack:name` or `pack:folder/name` to (pack, relative member path)."""

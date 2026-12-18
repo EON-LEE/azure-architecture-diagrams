@@ -14,6 +14,7 @@ Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침에 따�
 - **자동 검증:** 겹침, 캔버스 이탈, 글자 잘림, 엣지 교차, 큰 빈 공간, 정렬 어긋남을 검사합니다. 대비가 WCAG 2.1 기준보다 낮거나 흐름을 색으로만 구분하면 경고합니다.
 - **수동 설계 검토:** 검증기는 그림의 구조와 가독성을 검사합니다. Azure 서비스 호환성·네트워크 위치·권한·설계 설명의 의미까지 증명하지 않으며, Learn 근거와 실제 설계에 대한 검토가 필요합니다.
 - **출처 기록:** `icon-provenance.json`에 아이콘별 출처 URL, 이용 조건, SHA-256 해시, 사용 위치를 기록합니다.
+- **네트워크 없이 쓰기:** `icon_tool.py bundle`로 아이콘과 PyYAML을 넣은 업로드용 스킬 ZIP(오프라인 번들)을 만듭니다. Microsoft 365 Copilot이나 Copilot Studio처럼 스킬 스크립트가 네트워크에 접근하지 못하는 환경에 한 번 업로드하면 실행 중에 아이콘을 내려받을 필요가 없습니다.
 
 ## 구성
 
@@ -22,10 +23,10 @@ Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침에 따�
 | 경로 | 내용 |
 | --- | --- |
 | [`SKILL.md`](skills/azure-architecture-diagram/SKILL.md) | 작업 절차, 다이어그램 규칙, 디자인 기준, 명령 |
-| [`scripts/`](skills/azure-architecture-diagram/scripts) | 렌더러 `render.py`와 아이콘 도구 `icon_tool.py` |
+| [`scripts/`](skills/azure-architecture-diagram/scripts) | 렌더러 `render.py`와 아이콘 도구 `icon_tool.py`(내려받기, 검색, 오프라인 번들) |
 | [`references/spec-format.md`](skills/azure-architecture-diagram/references/spec-format.md) | YAML 사양의 모든 키, 좌표 표현식, 엣지 경로 지정 방법 |
 | [`references/style-guide.md`](skills/azure-architecture-diagram/references/style-guide.md) | 배치 순서, 디자인 기능, 검증 코드별 수정 방법, PNG 점검 목록 |
-| [`references/icon-catalog.md`](skills/azure-architecture-diagram/references/icon-catalog.md) | 아이콘 팩, 키 형식, 자주 쓰는 키, 대체 아이콘, 이용 조건 |
+| [`references/icon-catalog.md`](skills/azure-architecture-diagram/references/icon-catalog.md) | 아이콘 팩, 키 형식, 자주 쓰는 키, 대체 아이콘, 이용 조건, 네트워크 없이 쓰는 오프라인 번들 |
 | [`references/learn-sources.md`](skills/azure-architecture-diagram/references/learn-sources.md) | 근거로 쓰는 Microsoft Learn 문서와 각 문서에서 가져온 규칙 |
 | [`examples/baseline-web-app.yaml`](skills/azure-architecture-diagram/examples/baseline-web-app.yaml) | 영역 중복 App Service 기준 아키텍처의 예시 사양(수동 배치) |
 | [`examples/baseline-web-app-grid.yaml`](skills/azure-architecture-diagram/examples/baseline-web-app-grid.yaml) | 같은 기준 아키텍처를 `layout: grid`로 작성한 예시 사양 |
@@ -91,13 +92,52 @@ gh skill install EON-LEE/azure-architecture-diagrams azure-architecture-diagram 
    python -m playwright install chromium
    ```
 
-3. 공식 아이콘을 내려받습니다. 아이콘은 사용자 캐시에 저장됩니다.
+3. 공식 아이콘을 내려받습니다. 대부분의 다이어그램은 `azure` 팩만 씁니다. 아이콘은 사용자 캐시에 저장됩니다.
 
    ```
-   python scripts/icon_tool.py fetch
+   python scripts/icon_tool.py fetch --packs azure
    ```
+
+   다른 팩은 사양에서 쓸 때만 받습니다. 사양이 쓰는 팩이 없으면 렌더러가 없는 팩을 모두 한 메시지로 알리고, 한 번에 내려받는 명령을 출력합니다.
 
 Windows PowerShell에서 한글 메시지가 깨지면 명령 전에 `$env:PYTHONIOENCODING='utf-8'`을 실행합니다.
+
+## Microsoft 365 Copilot·Copilot Studio에서 쓰기
+
+Microsoft 365 Copilot이나 Copilot Studio에 업로드한 스킬은 스크립트가 네트워크에 접근할 수 없고 패키지를 설치할 수 없습니다. 그래서 스킬이 실행 중에 아이콘을 내려받지 못합니다. 이전 버전은 이때 아이콘 압축 파일을 직접 받아 가져오라고 안내했으므로, 에이전트가 압축 파일 업로드를 요청할 수 있었습니다. 스킬 패키지에는 `.zip`, `.tgz`, `.svg` 파일을 넣을 수 없으므로 아이콘 압축 파일을 스킬에 그대로 넣을 수도 없습니다.
+
+이런 환경에서는 네트워크가 되는 컴퓨터에서 오프라인 번들을 만들어 스킬로 한 번 업로드합니다. 오프라인 번들은 아이콘을 JSON 파일로 바꿔 넣은 스킬 ZIP입니다.
+
+1. 설치한 스킬 폴더에서 쓸 아이콘 팩을 내려받습니다.
+
+   ```
+   python scripts/icon_tool.py fetch --packs azure,fabric,m365
+   ```
+
+2. 번들 ZIP을 만듭니다. 출력 파일은 스킬 폴더 밖에 둡니다.
+
+   Windows PowerShell:
+
+   ```powershell
+   python scripts/icon_tool.py bundle --out "$HOME\Downloads\azure-architecture-diagram-skill.zip"
+   ```
+
+   macOS, Linux:
+
+   ```bash
+   python scripts/icon_tool.py bundle --out ~/Downloads/azure-architecture-diagram-skill.zip
+   ```
+
+3. ZIP을 스킬로 업로드합니다.
+   - Microsoft 365 Copilot: **Plugins** > **Add** > **Upload**
+   - Copilot Studio: 에이전트의 **Build** 탭 > **Skills** > **Add skill** > **Upload a skill**
+
+- 번들의 최상위에는 `SKILL.md`가 있습니다. 아이콘은 `icons/팩 이름.json`에, PyYAML(MIT 라이선스)은 `scripts/yaml/`에 들어 있습니다.
+- `bundle`은 `SKILL.md`의 이름과 설명 형식, 길이, 파일 형식이 업로드 규칙에 맞는지 검사합니다.
+- 번들에는 Microsoft 아이콘이 들어 있습니다. 번들을 저장소에 커밋하거나 공개 위치에 올리지 않습니다.
+- 실제 Microsoft 365 Copilot과 Copilot Studio에서의 업로드와 실행은 확인하지 않았습니다. 실행 환경에 한글 글꼴이 없으면 렌더링이 실패하고, 브라우저가 없으면 PNG를 만들 수 없습니다.
+
+자세한 절차, 호스트별 업로드 한도, 확인한 범위는 [아이콘 카탈로그의 네트워크 없이 쓰기](skills/azure-architecture-diagram/references/icon-catalog.md#네트워크-없이-쓰기)에 있습니다.
 
 ## 사용
 
@@ -148,7 +188,7 @@ PowerPoint도 함께 만들려면 명령에 `--pptx`를 추가합니다. `--pptx
 | --- | --- |
 | 0 | 오류가 없습니다. `--strict`에서는 경고도 없습니다. |
 | 1 | 레이아웃 오류가 있습니다. `--strict`에서는 경고도 포함합니다. |
-| 2 | 사양 오류, 아이콘 오류, PPTX 출력 오류가 있거나 옵션 조합이 잘못되었습니다. |
+| 2 | 사양 오류, 아이콘 오류, PNG 또는 PPTX 출력 오류가 있거나 옵션 조합이 잘못되었습니다. PNG 출력 오류가 나도 SVG와 draw.io 파일은 저장됩니다. |
 
 회귀 검사는 저장소 루트에서 `python -m unittest discover -s tests -v`로 실행합니다.
 
@@ -156,5 +196,6 @@ PowerPoint도 함께 만들려면 명령에 `--pptx`를 추가합니다. `--pptx
 
 - 이 저장소의 코드와 문서는 [MIT 라이선스](LICENSE)를 따릅니다.
 - 이 저장소에는 아이콘 파일이 없습니다. `icon_tool.py fetch`가 Microsoft 공식 배포처에서 아이콘을 내려받습니다.
+- `icon_tool.py bundle`이 만든 ZIP에는 아이콘과 PyYAML(MIT 라이선스)이 들어 있습니다. 이 ZIP은 저장소에 커밋하거나 공개 위치에 올리지 않습니다. 저장소의 `.gitignore`는 `*.zip`을 제외합니다.
 - 이 저장소의 MIT 라이선스는 아이콘에 적용되지 않습니다. 아이콘에는 팩마다 정한 이용 조건이 적용됩니다. 예를 들어 Microsoft는 Azure 아이콘을 아키텍처 다이어그램, 교육 자료, 문서에 쓰도록 허용합니다.
 - 렌더러가 만든 PNG, SVG, draw.io, PowerPoint 파일에는 아이콘이 들어 있습니다. 결과물을 배포하기 전에 [아이콘 카탈로그의 이용 조건](skills/azure-architecture-diagram/references/icon-catalog.md#이용-조건)을 확인합니다.

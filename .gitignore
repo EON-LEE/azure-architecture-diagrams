@@ -8,3 +8,8 @@ out/
 *.svg
 *-validation.json
 icon-provenance.json
+
+# Offline skill bundles (icon_tool.py bundle) contain Microsoft icons and PyYAML; never commit them.
+*.zip
+skills/azure-architecture-diagram/icons/
+skills/azure-architecture-diagram/scripts/yaml/
