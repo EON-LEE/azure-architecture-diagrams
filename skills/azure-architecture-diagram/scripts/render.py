@@ -2,7 +2,7 @@
 """Render an architecture spec (YAML) to draw.io, SVG, PNG and PPTX, then validate the layout.
 
 Usage: python render.py SPEC.yaml --out DIR [--icons DIR] [--no-png] [--scale 1.25] [--strict]
-Exit codes: 0 clean, 1 layout errors (or warnings with --strict), 2 spec, icon or PPTX export errors.
+Exit codes: 0 clean, 1 layout errors (or warnings with --strict), 2 spec, icon, PNG or PPTX export errors.
 """
 import argparse
 import json
@@ -34,6 +34,7 @@ def main(argv=None):
     lib = IconLibrary(a.icons)
     try:
         spec = build.load(a.spec)
+        lib.require(build.icon_packs(spec))
         name = spec.get("name") or Path(a.spec).stem
         scenes = [build.build_page(p, lib) for p in build.pages(spec)]
     except (IconError, ValueError, KeyError, TypeError) as exc:
@@ -53,7 +54,15 @@ def main(argv=None):
     measured = {}
     if not a.no_png:
         from azdiagram import png
-        measured = png.render(jobs, a.scale)
+        try:
+            measured = png.render(jobs, a.scale)
+        except (ImportError, RuntimeError) as exc:  # Playwright is not installed or no browser starts
+            if a.debug:
+                raise
+            print(f"PNG export error: {exc.__class__.__name__}: {exc}. The SVG and draw.io files were "
+                  "written. Install the skill requirements and a browser, or render again with --no-png.",
+                  file=sys.stderr)
+            return 2
         if a.editable_png:
             for _, image, _, _ in jobs:
                 png.embed_drawio(image, image.with_suffix(".drawio.png"), out / f"{name}.drawio")
@@ -67,7 +76,7 @@ def main(argv=None):
             return 2
         try:
             pptxout.write(scenes, lib, out / f"{name}.pptx")
-        except (ValueError, OSError, RuntimeError) as exc:
+        except (ValueError, OSError, RuntimeError, ImportError) as exc:
             if a.debug:
                 raise
             print(f"PPTX export error: {exc.__class__.__name__}: {exc}", file=sys.stderr)

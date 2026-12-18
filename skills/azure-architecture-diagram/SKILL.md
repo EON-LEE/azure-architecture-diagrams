@@ -3,7 +3,7 @@ name: azure-architecture-diagram
 description: Microsoft 공식 아이콘과 Microsoft Learn의 다이어그램 지침을 따라 실제 Azure 서비스 아키텍처 다이어그램을 그린다. YAML 사양으로 draw.io, SVG, PNG를 만들고, 선택적으로 자동 격자 배치, 편집 가능한 PPTX, draw.io 원본을 내장한 PNG를 쓴다. 출력 형식별 품질을 확인한다. "Azure 아키텍처 그려줘", "아키텍처 다이어그램", "구성도", "서비스 아키텍처 그림", "draw.io로 그려줘", "Azure architecture diagram", "draw a reference architecture" 요청에 적용한다.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Azure 아키텍처 다이어그램
@@ -47,15 +47,28 @@ metadata:
    python -m playwright install chromium
    ```
 
-3. 공식 아이콘을 내려받는다. 아이콘은 사용자 캐시에 저장된다.
+3. 공식 아이콘을 내려받는다. 대부분의 다이어그램은 `azure` 팩만 쓴다. 아이콘은 사용자 캐시에 저장된다.
 
    ```
-   python $SKILL/scripts/icon_tool.py fetch
+   python $SKILL/scripts/icon_tool.py fetch --packs azure
    ```
+
+   다른 팩은 사양에서 쓸 때만 받는다. 사양이 쓰는 팩이 없으면 렌더러는 없는 팩을 모두 한 메시지로 알리고, 한 번에 내려받는 명령을 출력한다. 오프라인 번들로 설치한 스킬에는 아이콘이 들어 있으므로 이 단계가 필요 없다.
 
 4. 한글 글꼴을 확인한다. 렌더러는 Windows의 맑은 고딕, macOS의 Apple SD Gothic Neo, Linux의 Noto Sans CJK KR을 찾는다. 다른 글꼴을 쓰려면 `AZDIAGRAM_FONT`와 `AZDIAGRAM_FONT_BOLD`에 `.ttf` 또는 `.ttc` 파일 경로를 지정한다. 이때 `theme.font_family`도 같은 글꼴로 지정한다.
 
 Windows PowerShell에서 한글 메시지가 깨지면 명령 전에 `$env:PYTHONIOENCODING='utf-8'`을 실행한다.
+
+### 네트워크가 없는 실행 환경
+
+Microsoft 365 Copilot이나 Copilot Studio에 업로드한 스킬의 스크립트는 네트워크에 접근할 수 없고 패키지를 설치할 수 없다. 이런 환경에서는 다음 규칙을 따른다.
+
+- 먼저 `python $SKILL/scripts/icon_tool.py packs`를 한 번 실행한다. `bundle` 또는 `cache`로 표시된 팩은 바로 쓸 수 있다.
+- `pip install`, `playwright install`, `icon_tool.py fetch`를 실행하지 않는다. 이 명령은 네트워크가 필요하므로 실패한다.
+- `azure` 팩이 `missing`이면 스킬을 아이콘 없이 업로드한 것이다. 사용자에게 한 번만 안내한다. 사용자는 네트워크가 되는 컴퓨터에서 오프라인 번들 ZIP을 만들고 스킬로 다시 업로드한다. 절차는 `references/icon-catalog.md`의 "네트워크 없이 쓰기"에 있다.
+- 아이콘 압축 파일을 팩마다 따로 업로드해 달라고 요청하지 않는다. 가져온 압축 파일은 그 실행 환경의 캐시에만 저장되므로, 새 대화에서는 캐시가 비어 있을 수 있다.
+- `PNG export error:`가 나면 `--no-png`로 SVG와 draw.io를 만든다. 이때는 브라우저로 글자 폭을 재는 `text-overflow` 검사도 하지 않는다. PNG와 이 검사를 확인하지 못했다고 사용자에게 밝힌다.
+- `No CJK-capable font found` 오류는 실행 환경에 한글 글꼴이 없다는 뜻이다. 오프라인 번들로 해결되지 않으므로 사용자에게 알린다.
 
 ## 작업 절차
 
@@ -133,7 +146,7 @@ python $SKILL/scripts/render.py SPEC.yaml --out DIR [--icons DIR] [--no-png] [--
 | --- | --- |
 | 0 | 오류가 없다. `--strict`에서는 경고도 없다. |
 | 1 | 레이아웃 오류가 있다. `--strict`에서는 경고도 포함한다. |
-| 2 | 사양 오류, 아이콘 오류, PPTX 출력 오류가 있거나 옵션 조합이 잘못되었다. 사양과 아이콘 오류 메시지는 `spec error:`로, PPTX 오류 메시지는 `PPTX export error:`로 시작한다. |
+| 2 | 사양 오류, 아이콘 오류, PNG 또는 PPTX 출력 오류가 있거나 옵션 조합이 잘못되었다. 사양과 아이콘 오류 메시지는 `spec error:`로, PNG 오류 메시지는 `PNG export error:`로, PPTX 오류 메시지는 `PPTX export error:`로 시작한다. PNG 출력 오류가 나도 SVG와 draw.io 파일은 이미 저장되어 있다. |
 
 ### 아이콘
 
@@ -142,9 +155,10 @@ python $SKILL/scripts/icon_tool.py packs
 python $SKILL/scripts/icon_tool.py fetch [--packs azure,fabric] [--force]
 python $SKILL/scripts/icon_tool.py search "key vault" [--pack azure] [--limit 40]
 python $SKILL/scripts/icon_tool.py import PACK PATH
+python $SKILL/scripts/icon_tool.py bundle --out FILE.zip [--packs azure,fabric]
 ```
 
-캐시 폴더를 바꾸려면 하위 명령 앞에 `--icons DIR`을 넣는다.
+캐시 폴더를 바꾸려면 하위 명령 앞에 `--icons DIR`을 넣는다. 렌더러와 `icon_tool.py`는 캐시에 없는 팩을 스킬 폴더의 `icons/`에서 찾는다. 이 폴더는 오프라인 번들에만 있다. `bundle`은 아이콘을 넣은 업로드용 스킬 ZIP을 만든다. 자세한 내용은 `references/icon-catalog.md`에 있다.
 
 ## 참고 자료
 
@@ -152,7 +166,7 @@ python $SKILL/scripts/icon_tool.py import PACK PATH
 | --- | --- |
 | `references/spec-format.md` | YAML 사양의 모든 키, 좌표 표현식, 자동 격자 배치, 엣지 경로 지정 방법 |
 | `references/style-guide.md` | 배치 순서, 디자인 기능, 검증 코드별 수정 방법, PNG 점검 목록, 출력 형식 검토 |
-| `references/icon-catalog.md` | 아이콘 팩, 키 형식, 자주 쓰는 키, 대체 아이콘, 이용 조건 |
+| `references/icon-catalog.md` | 아이콘 팩, 키 형식, 자주 쓰는 키, 대체 아이콘, 이용 조건, 네트워크 없이 쓰는 오프라인 번들 |
 | `references/learn-sources.md` | 근거로 쓰는 Microsoft Learn 문서와 각 문서에서 가져온 규칙 |
 | `examples/baseline-web-app.yaml` | 영역 중복 App Service 기준 아키텍처의 예시 사양(수동 배치) |
 | `examples/baseline-web-app-grid.yaml` | 같은 기준 아키텍처를 `layout: grid`로 작성한 예시 사양 |
@@ -160,7 +174,8 @@ python $SKILL/scripts/icon_tool.py import PACK PATH
 ## 금지 사항
 
 - 비공식 사이트나 제3자 아이콘 모음에서 아이콘을 가져오지 않는다.
-- 아이콘 파일을 저장소에 커밋하지 않는다. 각 사용자가 `icon_tool.py fetch`로 내려받는다.
+- 아이콘 파일과 오프라인 번들 ZIP을 저장소에 커밋하거나 공개 위치에 올리지 않는다. 각 사용자가 `icon_tool.py fetch`로 아이콘을 내려받고 번들도 직접 만든다.
+- 아이콘을 내려받지 못해도 압축 파일을 팩마다 따로 요청하지 않는다. `fetch`가 출력한 선택지를 한 메시지로 안내한다.
 - 근거 없이 서비스나 연결을 추가하지 않는다.
 - 결과 PNG를 보지 않고 완료라고 보고하지 않는다.
 - 렌더러의 종료 코드만으로 서비스 토폴로지, 네트워크 배치, 보안 경계 또는 설계 정확성이 검증되었다고 말하지 않는다.

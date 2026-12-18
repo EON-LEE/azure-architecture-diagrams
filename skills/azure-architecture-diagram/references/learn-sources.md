@@ -1,6 +1,6 @@
 # Microsoft Learn 근거 문서
 
-이 문서는 스킬의 다이어그램 규칙, 기본 색, 아이콘 팩이 근거로 삼는 문서를 정리한다. 모든 문서는 2026-11-21에 확인했다. 수정일은 그날 각 문서에 표시된 `ms.date` 값이다. 영어 인용문은 원문 그대로 옮겼다. Microsoft Learn은 색 대비 수치를 정하지 않으므로 색 대비 기준은 W3C 문서를 근거로 쓴다.
+이 문서는 스킬의 다이어그램 규칙, 기본 색, 아이콘 팩, 업로드 실행 환경이 근거로 삼는 문서를 정리한다. 다이어그램 규칙, 기본 색, 아이콘 팩의 문서는 2026-11-21에 확인했다. 수정일은 그날 각 문서에 표시된 `ms.date` 값이다. 영어 인용문은 원문 그대로 옮겼다. Microsoft Learn은 색 대비 수치를 정하지 않으므로 색 대비 기준은 W3C 문서를 근거로 쓴다.
 
 ## 문서 목록
 
@@ -34,6 +34,15 @@
 | --- | --- | --- |
 | W1 | [Web Content Accessibility Guidelines (WCAG) 2.1](https://www.w3.org/TR/WCAG21/) | [색 대비](#색-대비) |
 | W2 | [CSS Values and Units Module Level 3](https://www.w3.org/TR/css-values-3/#absolute-lengths) | pt를 px로 바꾸는 비율 |
+
+스킬을 업로드해 쓰는 실행 환경의 제약에는 다음 문서를 쓴다. 이 문서들은 2026-12-18에 확인했다.
+
+| 번호 | 문서 | 쓰는 곳 |
+| --- | --- | --- |
+| S1 | [Build skills for Microsoft 365 Copilot Chat](https://learn.microsoft.com/plugins/build-copilot-chat-skills) | [네트워크 없이 쓰기](icon-catalog.md#네트워크-없이-쓰기), `icon_tool.py bundle`의 파일 형식과 `SKILL.md` 검사 |
+| S2 | [Skills in declarative agents](https://learn.microsoft.com/plugins/declarative-agent-skills) | 미리 설치된 패키지, Agent Builder의 업로드 한도 |
+| S3 | [Add and manage an uploaded skill (Microsoft Copilot)](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/skills-add-existing) | Copilot Studio의 스킬 업로드 |
+| S4 | [Use Copilot Cowork](https://learn.microsoft.com/copilot/cowork/use-cowork#cowork-skills) | Copilot Cowork의 스킬 한도 |
 
 ## 다이어그램 지침
 

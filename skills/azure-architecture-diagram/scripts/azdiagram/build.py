@@ -32,6 +32,25 @@ def load(path):
     return spec
 
 
+def icon_packs(spec):
+    """Pack names of every `pack:name` string under an `icon` or `icons` key, on any page."""
+    found = set()
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in ("icon", "icons"):
+                    keys = [item] if isinstance(item, str) else item if isinstance(item, list) else []
+                    found.update(k.partition(":")[0] for k in keys if isinstance(k, str) and ":" in k)
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(spec)
+    return found
+
+
 def pages(spec):
     """Each entry under `pages` is deep-merged over the top-level keys (lists are replaced)."""
     base = {k: v for k, v in spec.items() if k != "pages"}

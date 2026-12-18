@@ -238,7 +238,7 @@
 | `theme.scale must be a number from 0.5 to 3` | 배율이 허용 범위 밖이다. | 0.5~3 사이의 숫자를 쓴다. |
 | `not found. Similar:` | 아이콘 키가 틀렸거나 서비스 이름이 바뀌었다. | 메시지의 후보에서 키를 고른다. 맞는 후보가 없으면 `icon_tool.py search`로 찾는다. 자주 틀리는 키는 [잘못 쓰기 쉬운 키](icon-catalog.md#잘못-쓰기-쉬운-키)에 있다. |
 | `is ambiguous` | 키에 맞는 아이콘이 둘 이상이다. | 메시지에 나온 키 하나를 그대로 쓴다. 폴더를 고르는 기준은 [폴더가 필요한 키](icon-catalog.md#폴더가-필요한-키)에 있다. |
-| `is missing at` | 아이콘 팩을 내려받지 않았다. | 메시지에 나온 `icon_tool.py fetch` 명령을 실행한다. |
+| `missing icon packs` | 사양이 쓰는 아이콘 팩이 캐시와 스킬 아이콘 폴더에 없다. | 메시지에 나온 `icon_tool.py fetch` 명령을 한 번 실행한다. 네트워크가 없으면 [네트워크 없이 쓰기](icon-catalog.md#네트워크-없이-쓰기)를 따른다. |
 | `needs layout: grid`, `need mode: grid` | 수동 배치에서 `pos`, `cells`, `panel.width`, `layout.column_gap`, `layout.row_gap`을 썼다. | `layout: grid`를 지정하거나 그 키를 지운다. |
 | `lies inside the cells of group` | 그룹 테두리 안에 그 그룹의 구성원이 아닌 노드가 있다. | 노드의 `parent`가 실제 구성과 맞는지 확인한다. 맞다면 노드를 다른 셀로 옮긴다. |
 | `overlap; nest one with parent` | 형제 그룹의 테두리가 겹친다. | 한 그룹을 다른 그룹 안에 두거나, 두 그룹이 다른 열과 행을 쓰게 한다. |
